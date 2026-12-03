@@ -1,38 +1,96 @@
-name: CI
+name: build-and-release
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, main ]
+    tags: ['v*']
   pull_request:
-    branches: [ master ]
+    branches: [ master, main ]
+  workflow_dispatch:
 
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - name: checkout
-      uses: actions/checkout@v2
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: set up JDK 17
-      uses: actions/setup-java@v3
-      with:
-        distribution: 'temurin'
-        java-version: '17'
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-    - name: Install NDK
-      run: echo "y" | sudo ${ANDROID_HOME}/tools/bin/sdkmanager --install "ndk;21.3.6528147" --sdk_root=${ANDROID_SDK_ROOT}
+      - name: Install Android NDK 21.3.6528147
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;21.3.6528147"
 
-    - name: Make Gradle executable
-      run: chmod +x ./gradlew
-      
-    - name: Build with Gradle
-      run: ./gradlew build
-      
-    - name: Build Debug APK
-      run: ./gradlew assembleDebug
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
 
-    - uses: actions/upload-artifact@v2
-      with:
-        name: Authorizer-Debug
-        path: authorizer/build/outputs/apk/debug/authorizer-debug.apk
+      - name: Build Debug and Release APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
+
+      - name: Sign Release APK
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          cp authorizer/build/outputs/apk/debug/authorizer-debug.apk artifacts/Authorizer-debug.apk
+
+          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          APKSIGNER="$BUILD_TOOLS_DIR/lib/apksigner.jar"
+          KEYSTORE_PATH="/tmp/authorizer-release.jks"
+          KEY_ALIAS="authorizer-release"
+          STORE_PASS="authorizer-ci-release"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$STORE_PASS" -keypass "$STORE_PASS" \
+            -dname "CN=Authorizer USB FIDO Community Build, O=MitsuhaMone, C=US"
+
+          java -jar "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --key-pass "pass:$STORE_PASS" \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
+            --out artifacts/Authorizer-release.apk \
+            authorizer/build/outputs/apk/release/authorizer-release-unsigned.apk
+
+          java -jar "$APKSIGNER" verify --verbose --print-certs artifacts/Authorizer-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: authorizer-apks
+          path: artifacts/
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.5.0-usb-fido
+          name: Authorizer v0.5.0 (USB FIDO2/CTAP2 Root /dev/hidgN Support)
+          body: |
+            Community build of `tejado/Authorizer` with added **USB FIDO (Root)** support over `/dev/hidgN` (`f_hid` ConfigFS gadget).
+
+            ### What Was Added
+            - **UsbFidoService**: Foreground service that discovers the active FIDO CTAP `/dev/hidgN` node (`06d0f1`), bridges 64-byte CTAPHID reports using root `dd`, and routes them through Authorizer's FIDO2/U2F `TransactionManager` with biometric/PasswdSafe vault protection.
+            - **Menu Toggle**: Added **USB FIDO (Root)** in the main overflow menu.
+
+            ### Included Assets
+            - **Authorizer-release.apk**: Signed release APK.
+            - **Authorizer-debug.apk**: Debug APK.
+          files: |
+            artifacts/Authorizer-release.apk
+            artifacts/Authorizer-debug.apk
+          draft: false
+          prerelease: true

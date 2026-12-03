@@ -53,6 +53,12 @@
         android:orderInCategory="1000"
         app:showAsAction="ifRoom"/>
 
+    <item android:id="@+id/menu_usb_fido"
+          android:title="@string/usb_fido"
+          android:checkable="true"
+          android:orderInCategory="900"
+          app:showAsAction="never" />
+
     <item android:id="@+id/menu_close"
           android:title="@string/close_file"
           android:icon="@drawable/ic_action_close_cancel"

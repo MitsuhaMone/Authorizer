@@ -566,7 +566,7 @@ public class PasswdSafe extends AppCompatActivity
 
         foregroundHandler.removeCallbacksAndMessages(null);
 
-        if (ApiCompat.supportsBluetoothHid() && mTransactionManager == null) {
+        if (mTransactionManager == null) {
             try {
                 PasswdSafeCredentialBackend credentialBackend = new PasswdSafeCredentialBackend(this, false, this);
                 mAuthenticator = new Authenticator(this, false, credentialBackend);
@@ -827,6 +827,11 @@ public class PasswdSafe extends AppCompatActivity
             item.setVisible(options.get(MENU_BIT_HAS_SEARCH));
         }
 
+        item = menu.findItem(R.id.menu_usb_fido);
+        if (item != null) {
+            item.setChecked(UsbFidoService.isRunning());
+        }
+
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -893,6 +898,15 @@ public class PasswdSafe extends AppCompatActivity
             return true;
         } else if (itemId == R.id.menu_file_unprotect_records) {
             protectRecords(false);
+            return true;
+        } else if (itemId == R.id.menu_usb_fido) {
+            Intent usbIntent = new Intent(this, UsbFidoService.class);
+            if (UsbFidoService.isRunning()) {
+                stopService(usbIntent);
+            } else {
+                ContextCompat.startForegroundService(this, usbIntent);
+            }
+            item.setChecked(!item.isChecked());
             return true;
         }
 

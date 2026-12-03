@@ -946,4 +946,5 @@
     <string name="url">URL</string>
     <string name="version">Version</string>
     <string name="fido_file_closed">Incoming FIDO request - please open respective PasswdSafe file!</string>
+    <string name="usb_fido">USB FIDO (Root)</string>
 </resources>

@@ -310,6 +310,10 @@
             android:name=".BluetoothForegroundService"
             android:exported="false">
         </service>
+        <service
+            android:name=".UsbFidoService"
+            android:exported="false">
+        </service>
     </application>
 
 </manifest>
