@@ -11,20 +11,42 @@ package net.tjado.authorizer;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import android.util.Log;
-
-/*
- * Class by muzikant <http://stackoverflow.com/users/624109/muzikant>
- *
- * Reference:
- * http://muzikant-android.blogspot.com/2011/02/how-to-get-root-access-and-execute.html
- * http://stackoverflow.com/a/7102780
- */
 
 public class ExecuteAsRootUtil
 {
+    private static final String[] SU_CANDIDATES = {
+        "/data/adb/ap/bin/su",
+        "/data/adb/ksu/bin/su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/debug_ramdisk/su",
+        "/vendor/bin/su",
+        "/su/bin/su"
+    };
+
+    public static Process startSuProcess(String extraCommand) throws IOException {
+        for (String suBin : SU_CANDIDATES) {
+            if (new File(suBin).exists()) {
+                try {
+                    if (extraCommand != null) {
+                        return new ProcessBuilder(suBin, "-c", extraCommand).start();
+                    }
+                    return new ProcessBuilder(suBin).start();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        String envPath = "PATH=\"$PATH:/data/adb/ap/bin:/data/adb/ksu/bin:/sbin:/debug_ramdisk:/system/bin:/system/xbin\"";
+        if (extraCommand != null) {
+            String escaped = extraCommand.replace("'", "'\\''");
+            return new ProcessBuilder("/system/bin/sh", "-c", envPath + " exec su -c '" + escaped + "'").start();
+        }
+        return new ProcessBuilder("/system/bin/sh", "-c", envPath + " exec su").start();
+    }
 
     public static boolean canRunRootCommands()
     {
@@ -33,14 +55,13 @@ public class ExecuteAsRootUtil
 
         try
         {
-            suProcess = Runtime.getRuntime().exec("su");
+            suProcess = startSuProcess(null);
 
             DataOutputStream os = new DataOutputStream(suProcess.getOutputStream());
             DataInputStream osRes = new DataInputStream(suProcess.getInputStream());
 
             if (null != os && null != osRes)
             {
-                // Getting the id of the current user to check if this is root
                 os.writeBytes("id\n");
                 os.flush();
 
@@ -52,7 +73,7 @@ public class ExecuteAsRootUtil
                     exitSu = false;
                     Log.d("ROOT", "Can't get root access or denied by user");
                 }
-                else if (true == currUid.contains("uid=0"))
+                else if (currUid.contains("uid=0"))
                 {
                     retval = true;
                     exitSu = true;
@@ -74,9 +95,6 @@ public class ExecuteAsRootUtil
         }
         catch (Exception e)
         {
-            // Can't get root !
-            // Probably broken pipe exception on trying to write to output stream (os) after su failed, meaning that the device is not rooted
-
             retval = false;
             Log.d("ROOT", "Root access rejected [" + e.getClass().getName() + "] : " + e.getMessage());
         }
@@ -92,7 +110,7 @@ public class ExecuteAsRootUtil
         {
             if (command != null && command.length() > 0)
             {
-                Process suProcess = Runtime.getRuntime().exec("su");
+                Process suProcess = startSuProcess(null);
 
                 DataOutputStream os = new DataOutputStream(suProcess.getOutputStream());
 
@@ -105,16 +123,7 @@ public class ExecuteAsRootUtil
                 try
                 {
                     int suProcessRetval = suProcess.waitFor();
-                    if (255 != suProcessRetval)
-                    {
-                        // Root access granted
-                        retval = true;
-                    }
-                    else
-                    {
-                        // Root access denied
-                        retval = false;
-                    }
+                    retval = (255 != suProcessRetval);
                 }
                 catch (Exception ex)
                 {

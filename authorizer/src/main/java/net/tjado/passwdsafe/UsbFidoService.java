@@ -16,6 +16,7 @@ import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
+import net.tjado.authorizer.ExecuteAsRootUtil;
 import net.tjado.passwdsafe.lib.ApiCompat;
 import net.tjado.passwdsafe.lib.PasswdSafeUtil;
 
@@ -113,8 +114,8 @@ public class UsbFidoService extends Service {
         killNodeProcesses(node);
 
         try {
-            readerProcess = new ProcessBuilder("su", "-c", "exec dd if=" + node + " bs=" + REPORT_SIZE + " 2>/dev/null").start();
-            writerProcess = new ProcessBuilder("su", "-c", "exec dd of=" + node + " bs=" + REPORT_SIZE + " conv=notrunc 2>/dev/null").start();
+            readerProcess = ExecuteAsRootUtil.startSuProcess("exec dd if=" + node + " bs=" + REPORT_SIZE + " 2>/dev/null");
+            writerProcess = ExecuteAsRootUtil.startSuProcess("exec dd of=" + node + " bs=" + REPORT_SIZE + " conv=notrunc 2>/dev/null");
 
             updateStatusNotification("USB FIDO listening on " + node);
             showToast("USB FIDO active on " + node);
@@ -176,7 +177,7 @@ public class UsbFidoService extends Service {
                 "[ -e /dev/hidg0 ] && echo /dev/hidg0\n";
         Process p = null;
         try {
-            p = new ProcessBuilder("su", "-c", script).start();
+            p = ExecuteAsRootUtil.startSuProcess(script);
             try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line = br.readLine();
                 p.waitFor();
@@ -199,8 +200,8 @@ public class UsbFidoService extends Service {
 
     private void killNodeProcesses(String node) {
         try {
-            Process p = new ProcessBuilder("su", "-c",
-                    "pkill -f 'dd if=" + node + "' 2>/dev/null; pkill -f 'dd of=" + node + "' 2>/dev/null").start();
+            Process p = ExecuteAsRootUtil.startSuProcess(
+                    "pkill -f 'dd if=" + node + "' 2>/dev/null; pkill -f 'dd of=" + node + "' 2>/dev/null");
             p.waitFor();
         } catch (Exception ignored) {
         }
