@@ -27,7 +27,7 @@ jobs:
       - name: Install Android NDK 21.3.6528147
         shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;21.3.6528147"
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;21.3.6528147"
 
       - name: Make Gradle executable
         run: chmod +x ./gradlew
